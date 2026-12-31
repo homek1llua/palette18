@@ -3,13 +3,13 @@ on:
   push:
     branches: [ios27]
 permissions:
-  contents: read
+  contents: write
 jobs:
   probe:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -17,9 +17,10 @@ jobs:
       - name: Runtimes
         run: |
           sw_vers; ls -d /Applications/Xcode*; sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcrun simctl list runtimes; df -h / | tail -1
-          for v in 27.2.1 27.2 27.0; do
-            sudo xcodebuild -downloadPlatform iOS -buildVersion $v -architectureVariant arm64 2>&1 | tail -3 && break
-          done || true
+          set -o pipefail
+          for v in 27.2.1 27.2 27.1 27.0.1 27.0 24B115 24A435; do for arch in arm64 universal; do
+            sudo xcodebuild -downloadPlatform iOS -buildVersion $v -architectureVariant $arch 2>&1 | tail -1 && break 2
+          done; done || true
           xcrun simctl list runtimes; xcrun simctl list devicetypes | grep -E 'iPhone (14|17)'
       - name: Dump and inject
         run: |
@@ -39,10 +40,10 @@ jobs:
           sleep 25
           xcrun simctl spawn "$dev" log show --last 1m --predicate 'eventMessage CONTAINS "P18PROBE"' | tail -4
           xcrun simctl io "$dev" screenshot out/home.png
-      - uses: actions/upload-artifact@v7
+      # This branch carries only the newest test output.
+      - name: Publish results
         if: always()
-        with:
-          name: probe-${{ matrix.os }}
-          path: |
-            out/classes.txt
-            out/*.png
+        run: |
+          rm -rf /tmp/r; mkdir /tmp/r; cp out/*.txt out/*.png /tmp/r/ 2>/dev/null || true; cd /tmp/r
+          git init -qb sim-results; git add -A; git -c user.name=ci -c user.email=ci@localhost commit -qm "Results of $GITHUB_SHA" --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" sim-results
