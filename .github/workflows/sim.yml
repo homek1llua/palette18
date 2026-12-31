@@ -6,13 +6,17 @@ permissions:
   contents: read
 jobs:
   probe:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
       - name: Runtimes
         run: |
-          sw_vers; ls -d /Applications/Xcode*; xcrun simctl list runtimes; df -h / | tail -1
+          sw_vers; ls -d /Applications/Xcode*; sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcrun simctl list runtimes; df -h / | tail -1
           for v in 27.2.1 27.2 27.0; do
             sudo xcodebuild -downloadPlatform iOS -buildVersion $v -architectureVariant arm64 2>&1 | tail -3 && break
           done || true
@@ -38,7 +42,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: probe
+          name: probe-${{ matrix.os }}
           path: |
             out/classes.txt
             out/*.png
