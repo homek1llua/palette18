@@ -1,0 +1,44 @@
+name: Simulator
+on:
+  push:
+    branches: [ios27]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Runtimes
+        run: |
+          sw_vers; ls -d /Applications/Xcode*; xcrun simctl list runtimes; df -h / | tail -1
+          for v in 27.2.1 27.2 27.0; do
+            sudo xcodebuild -downloadPlatform iOS -buildVersion $v -architectureVariant arm64 2>&1 | tail -3 && break
+          done || true
+          xcrun simctl list runtimes; xcrun simctl list devicetypes | grep -E 'iPhone (14|17)'
+      - name: Dump and inject
+        run: |
+          mkdir -p out
+          rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[]|select(.isAvailable and (.identifier|contains("iOS")))]|sort_by(.version|split(".")|map(tonumber))|last|.identifier')
+          echo "using $rt"
+          dev=$(xcrun simctl create p18 "iPhone 14" "$rt" || xcrun simctl create p18 "iPhone 17" "$rt")
+          echo "$dev" > out/dev; xcrun simctl boot "$dev"; xcrun simctl bootstatus "$dev" -b | tail -1
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          clang -target arm64-apple-ios15.0-simulator -isysroot "$sdk" -fobjc-arc -framework Foundation tools/sim/dump.m -o out/dump
+          xcrun simctl spawn "$dev" "$PWD/out/dump" $(cat tools/sim/classes.txt) > out/classes.txt 2>&1 || true
+          head -8 out/classes.txt; wc -l out/classes.txt
+          printf '#import <Foundation/Foundation.h>\n__attribute__((constructor)) static void f(void){ NSLog(@"P18PROBE in %%@", NSProcessInfo.processInfo.processName); }\n' > out/p.m
+          clang -target arm64-apple-ios15.0-simulator -isysroot "$sdk" -dynamiclib -framework Foundation out/p.m -o out/p.dylib
+          xcrun simctl spawn "$dev" launchctl setenv DYLD_INSERT_LIBRARIES "$PWD/out/p.dylib"
+          xcrun simctl spawn "$dev" launchctl kickstart -k system/com.apple.SpringBoard || xcrun simctl spawn "$dev" launchctl stop com.apple.SpringBoard
+          sleep 25
+          xcrun simctl spawn "$dev" log show --last 1m --predicate 'eventMessage CONTAINS "P18PROBE"' | tail -4
+          xcrun simctl io "$dev" screenshot out/home.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe
+          path: |
+            out/classes.txt
+            out/*.png
