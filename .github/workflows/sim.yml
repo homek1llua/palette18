@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26]
+        os: [macos-26, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -45,5 +45,5 @@ jobs:
         if: always()
         run: |
           rm -rf /tmp/r; mkdir /tmp/r; cp out/*.txt out/*.png /tmp/r/ 2>/dev/null || true; cd /tmp/r
-          git init -qb sim-results; git add -A; git -c user.name=ci -c user.email=ci@localhost commit -qm "Results of $GITHUB_SHA" --allow-empty
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" sim-results
+          git init -qb sim-${{ matrix.os }}; git add -A; git -c user.name=ci -c user.email=ci@localhost commit -qm "Results of $GITHUB_SHA" --allow-empty
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" sim-${{ matrix.os }}
