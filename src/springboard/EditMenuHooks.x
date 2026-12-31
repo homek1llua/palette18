@@ -24,22 +24,7 @@ static UIImage *P18EditMenuImage(SBRootFolderView *view, NSString *action) {
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
-static void P18ConfigureEditMenu(SBRootFolderView *view) {
-    SBTitledHomeScreenButton *button = view.widgetButton;
-    NSString *identifier = @"moe.sayaome.palette18.edit";
-    if (!view.showsAddWidgetButton || !button || [button.menu.identifier isEqualToString:identifier]) {
-        return;
-    }
-    SBRootFolderController *root = view.delegate;
-    if (![root isKindOfClass:NSClassFromString(@"SBRootFolderController")]) {
-        return;
-    }
-    P18CustomizationController *controller = [P18CustomizationController controllerForRootFolderController:root];
-    if (!controller) {
-        return;
-    }
-    [controller attachToRootFolderController:root];
-
+static NSMutableArray<UIMenuElement *> *P18EditMenuItems(SBRootFolderView *view) {
     __weak SBRootFolderView *weakView = view;
     UIImage *widgetImage = [UIImage systemImageNamed:@"widget.small.badge.plus"] ?:
                            [UIImage systemImageNamed:@"plus"];
@@ -47,9 +32,12 @@ static void P18ConfigureEditMenu(SBRootFolderView *view) {
                               [UIImage systemImageNamed:@"paintbrush"];
     UIAction *addWidget = [UIAction actionWithTitle:P18LocalizedString(@"Add Widget")
                                             image:widgetImage identifier:@"addwidget"
-                                          handler:^(__unused UIAction *action) {
+                                          handler:^(UIAction *action) {
         SBRootFolderView *current = weakView;
-        [current widgetButtonTriggered:current.widgetButton];
+        if ([current respondsToSelector:@selector(addWidgetActionTriggered:)])
+            [current addWidgetActionTriggered:action];
+        else
+            [current widgetButtonTriggered:current.widgetButton];
     }];
     UIAction *customize = [UIAction actionWithTitle:P18LocalizedString(@"Customize")
                                             image:customizeImage identifier:@"customize"
@@ -71,6 +59,26 @@ static void P18ConfigureEditMenu(SBRootFolderView *view) {
             [weakView enterPageManagementUIWithCompletionHandler:nil];
         }]];
     }
+    return items;
+}
+
+static void P18ConfigureEditMenu(SBRootFolderView *view) {
+    SBTitledHomeScreenButton *button = view.widgetButton;
+    NSString *identifier = @"moe.sayaome.palette18.edit";
+    if (!view.showsAddWidgetButton || !button || [button.menu.identifier isEqualToString:identifier]) {
+        return;
+    }
+    SBRootFolderController *root = view.delegate;
+    if (![root isKindOfClass:NSClassFromString(@"SBRootFolderController")]) {
+        return;
+    }
+    P18CustomizationController *controller = [P18CustomizationController controllerForRootFolderController:root];
+    if (!controller) {
+        return;
+    }
+    [controller attachToRootFolderController:root];
+
+    NSMutableArray<UIMenuElement *> *items = P18EditMenuItems(view);
     if (button.menu) {
         [items addObjectsFromArray:button.menu.children];
     }
@@ -115,16 +123,50 @@ static void P18ConfigureEditMenu(SBRootFolderView *view) {
 
 %end
 
+%group NativeEditMenu
+
+%hook SBHIconManager
+
+- (void)setRootFolderController:(SBRootFolderController *)controller {
+    %orig;
+    [[P18CustomizationController controllerForIconManager:self] attachToRootFolderController:controller];
+}
+
+%end
+
+%hook SBRootFolderView
+
+// The native Edit button already exists here. Only its menu differs from iOS 18.
+- (UIMenu *)editMenu {
+    SBRootFolderController *root = self.delegate;
+    if (![root isKindOfClass:NSClassFromString(@"SBRootFolderController")] ||
+        ![P18CustomizationController controllerForRootFolderController:root]) {
+        return %orig;
+    }
+    return [UIMenu menuWithTitle:@"" children:P18EditMenuItems(self)];
+}
+
+%end
+
+%end
+
 void P18InstallEditMenuHooks(void) {
     Class manager = NSClassFromString(@"SBHIconManager");
     Class view = NSClassFromString(@"SBRootFolderView");
+    Method pages = class_getInstanceMethod(view, @selector(enterPageManagementUIWithCompletionHandler:));
+    P18SupportsEditPages = pages && strcmp(method_getTypeEncoding(pages), "v24@0:8@?16") == 0;
+    if (class_getInstanceMethod(manager, @selector(setRootFolderController:)) &&
+        class_getInstanceMethod(view, @selector(editMenu)) &&
+        (class_getInstanceMethod(view, @selector(addWidgetActionTriggered:)) ||
+         class_getInstanceMethod(view, @selector(widgetButtonTriggered:)))) {
+        %init(NativeEditMenu, SBHIconManager = manager, SBRootFolderView = view);
+        return;
+    }
     if (!manager || !view || !class_getInstanceMethod(manager, @selector(setRootFolderController:)) ||
         !class_getInstanceMethod(view, @selector(setShowsAddWidgetButton:animated:)) ||
         !class_getInstanceMethod(view, @selector(_updateEditingStateAnimated:))) {
         NSLog(@"Palette18: Edit menu hooks unavailable");
         return;
     }
-    Method pages = class_getInstanceMethod(view, @selector(enterPageManagementUIWithCompletionHandler:));
-    P18SupportsEditPages = pages && strcmp(method_getTypeEncoding(pages), "v24@0:8@?16") == 0;
     %init(EditMenu, SBHIconManager = manager, SBRootFolderView = view);
 }

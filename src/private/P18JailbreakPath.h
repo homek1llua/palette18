@@ -3,13 +3,15 @@
 
 #if defined(THEOS_PACKAGE_SCHEME_ROOTHIDE)
 #import <roothide.h>
-#elif !TARGET_OS_MACCATALYST
+#elif !TARGET_OS_MACCATALYST && !TARGET_OS_SIMULATOR
 #import <rootless.h>
 #endif
 
 static inline NSString *P18JailbreakPath(NSString *path) {
 #if defined(THEOS_PACKAGE_SCHEME_ROOTHIDE)
     return jbroot(path);
+#elif TARGET_OS_SIMULATOR
+    return [NSProcessInfo.processInfo.environment[@"P18_ROOT"] stringByAppendingPathComponent:path];
 #elif TARGET_OS_MACCATALYST
     return path;
 #else

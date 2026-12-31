@@ -22,24 +22,30 @@ jobs:
             sudo xcodebuild -downloadPlatform iOS -buildVersion $v -architectureVariant $arch 2>&1 | tail -1 && break 2
           done; done || true
           xcrun simctl list runtimes; xcrun simctl list devicetypes | grep -E 'iPhone (14|17)'
-      - name: Dump and inject
+      - uses: actions/checkout@v6
+        with: { repository: theos/logos, path: .ci/logos }
+      - name: Run Palette18 in SpringBoard
         run: |
-          mkdir -p out
-          rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[]|select(.isAvailable and (.identifier|contains("iOS")))]|sort_by(.version|split(".")|map(tonumber))|last|.identifier')
-          echo "using $rt"
-          dev=$(xcrun simctl create p18 "iPhone 14" "$rt" || xcrun simctl create p18 "iPhone 17" "$rt")
-          echo "$dev" > out/dev; xcrun simctl boot "$dev"; xcrun simctl bootstatus "$dev" -b | tail -1
+          mkdir -p out; tools/sim/build.sh "$PWD/.ci/logos/bin/logos.pl" "$PWD/out/p18.dylib"
           sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
           clang -target arm64-apple-ios15.0-simulator -isysroot "$sdk" -fobjc-arc -framework Foundation tools/sim/dump.m -o out/dump
+          rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[]|select(.isAvailable and (.identifier|contains("iOS")))]|sort_by(.version|split(".")|map(tonumber))|last|.identifier')
+          echo "using $rt" | tee out/run.txt
+          dev=$(xcrun simctl create p18 "iPhone 14" "$rt" || xcrun simctl create p18 "iPhone 17" "$rt")
+          xcrun simctl boot "$dev"; xcrun simctl bootstatus "$dev" -b | tail -1
           xcrun simctl spawn "$dev" "$PWD/out/dump" $(cat tools/sim/classes.txt) > out/classes.txt 2>&1 || true
-          head -8 out/classes.txt; wc -l out/classes.txt
-          printf '#import <Foundation/Foundation.h>\n__attribute__((constructor)) static void f(void){ NSLog(@"P18PROBE in %%@", NSProcessInfo.processInfo.processName); }\n' > out/p.m
-          clang -target arm64-apple-ios15.0-simulator -isysroot "$sdk" -dynamiclib -framework Foundation out/p.m -o out/p.dylib
-          xcrun simctl spawn "$dev" launchctl setenv DYLD_INSERT_LIBRARIES "$PWD/out/p.dylib"
-          xcrun simctl spawn "$dev" launchctl kickstart -k system/com.apple.SpringBoard || xcrun simctl spawn "$dev" launchctl stop com.apple.SpringBoard
-          sleep 25
-          xcrun simctl spawn "$dev" log show --last 1m --predicate 'eventMessage CONTAINS "P18PROBE"' | tail -4
-          xcrun simctl io "$dev" screenshot out/home.png
+          xcrun simctl io "$dev" screenshot out/0-native.png
+          xcrun simctl spawn "$dev" launchctl setenv P18_ROOT "$PWD/layout"
+          xcrun simctl spawn "$dev" launchctl setenv DYLD_INSERT_LIBRARIES "$PWD/out/p18.dylib"
+          xcrun simctl spawn "$dev" launchctl kickstart -k user/foreground/com.apple.SpringBoard || xcrun simctl spawn "$dev" launchctl stop com.apple.SpringBoard
+          sleep 40; xcrun simctl io "$dev" screenshot out/1-home.png
+          n=2; for step in edit panel light dark tint large dump; do
+            xcrun simctl spawn "$dev" notifyutil -p p18.$step; sleep 8
+            xcrun simctl io "$dev" screenshot out/$n-$step.png; n=$((n+1))
+          done
+          xcrun simctl spawn "$dev" log show --last 5m --style compact --predicate 'process == "SpringBoard" AND (eventMessage CONTAINS "P18" OR eventMessage CONTAINS "Palette18" OR eventMessage CONTAINS "Terminating app" OR eventMessage CONTAINS "unrecognized selector")' > out/log.txt || true
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/SpringBoard* 2>/dev/null | head -2); do head -c 60000 "$f" > "out/crash-$(basename "$f").txt"; done
+          tail -20 out/log.txt; ls out
       # This branch carries only the newest test output.
       - name: Publish results
         if: always()
@@ -47,3 +53,115 @@ jobs:
           rm -rf /tmp/r; mkdir /tmp/r; cp out/*.txt out/*.png /tmp/r/ 2>/dev/null || true; cd /tmp/r
           git init -qb sim-${{ matrix.os }}; git add -A; git -c user.name=ci -c user.email=ci@localhost commit -qm "Results of $GITHUB_SHA" --allow-empty
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" sim-${{ matrix.os }}
+  package:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Check out rootless Theos
+        uses: actions/checkout@v6
+        with:
+          repository: theos/theos
+          ref: 8167f59de02fd32cf45b16bfcb1330dfa5c9974c
+          path: .ci/theos-rootless
+          submodules: recursive
+          persist-credentials: false
+      - name: Check out RootHide Theos
+        uses: actions/checkout@v6
+        with:
+          repository: roothide/theos
+          ref: 958fea4f779943505b15b93c88bb4db8d97b346d
+          path: .ci/theos-roothide
+          submodules: recursive
+          persist-credentials: false
+      - name: Check out the patched iOS 16.5 SDK
+        uses: actions/checkout@v6
+        with:
+          repository: theos/sdks
+          ref: 0222fd5413cf4b9af096f37b4621afa2688572f7
+          sparse-checkout: iPhoneOS16.5.sdk
+          path: .ci/sdks
+          persist-credentials: false
+      - name: Install packaging tools
+        run: brew install make dpkg xz pngcheck
+      - name: Build packages
+        id: build
+        shell: bash
+        run: |
+          args=(TARGET=iphone:clang:16.5:15.0 "THEOS_SDKS_PATH=$GITHUB_WORKSPACE/.ci/sdks"
+            TARGET_CODESIGN=/usr/bin/codesign 'TARGET_CODESIGN_FLAGS=--force --sign -')
+          number='(0|[1-9][0-9]*)'
+          version_pattern="${number}[.]${number}[.]${number}"
+          stable_tag="^v${version_pattern}$"
+          rc_tag="^v${version_pattern}-rc[.][1-9][0-9]*$"
+          prerelease=false
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=${GITHUB_REF_NAME#v}
+            if [[ "$GITHUB_REF_NAME" =~ $rc_tag ]]; then
+              prerelease=true
+              # Debian sorts a tilde before the corresponding final version.
+              version=${version/-rc./~rc.}
+            elif ! [[ "$GITHUB_REF_NAME" =~ $stable_tag ]]; then
+              echo "Expected a tag such as v2.0.0 or v2.0.0-rc.1" >&2
+              exit 1
+            fi
+            args+=(FINALPACKAGE=1)
+          else
+            latest=$(git tag --merged HEAD --sort=version:refname --list 'v*' |
+              sed -nE "/$stable_tag/p" | tail -n 1)
+            prefix=0.0.0~git
+            if [[ -n "$latest" ]]; then
+              prefix="${latest#v}+git"
+            fi
+            version="$prefix.$(git rev-parse --short=7 HEAD)"
+          fi
+          for scheme in rootless roothide; do
+            export THEOS="$GITHUB_WORKSPACE/.ci/theos-$scheme"
+            gmake clean "${args[@]}" "THEOS_PACKAGE_SCHEME=$scheme"
+            gmake package "${args[@]}" "THEOS_PACKAGE_SCHEME=$scheme" "PACKAGE_VERSION=$version"
+          done
+          printf 'version=%s\nprerelease=%s\n' "$version" "$prerelease" >> "$GITHUB_OUTPUT"
+      - name: Verify packages
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          shopt -s nullglob
+          packages=(packages/*.deb)
+          [[ ${#packages[@]} == 2 ]]
+          [[ "$EXPECTED_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)([~+-].*)?$ ]]
+          base_version=${BASH_REMATCH[1]}
+
+          for arch in iphoneos-arm64 iphoneos-arm64e; do
+            deb="packages/moe.sayaome.palette18_${EXPECTED_VERSION}_${arch}.deb"
+            [[ $(dpkg-deb -f "$deb" Package) == moe.sayaome.palette18 ]]
+            [[ $(dpkg-deb -f "$deb" Architecture) == "$arch" ]]
+            [[ $(dpkg-deb -f "$deb" Version) == "$EXPECTED_VERSION" ]]
+
+            extracted="$RUNNER_TEMP/package-$arch"
+            dpkg-deb -x "$deb" "$extracted"
+            library="$extracted/Library"
+            if [[ "$arch" == iphoneos-arm64 ]]; then
+              library="$extracted/var/jb/Library"
+            fi
+            find "$library" -type f -name '*.png' -exec pngcheck -q {} +
+            pane="$library/PreferenceBundles/Palette18Preferences.bundle"
+            [[ $(cat "$pane/PackageVersion.txt") == "$EXPECTED_VERSION" ]]
+            [[ $(plutil -extract CFBundleShortVersionString raw "$pane/Info.plist") == "$base_version" ]]
+            for binary in "$library/MobileSubstrate/DynamicLibraries/Palette18.dylib" "$pane/Palette18Preferences"; do
+              lipo "$binary" -verify_arch arm64 arm64e
+              # Theos signs each Mach-O before it stages the preference bundle's resources.
+              cp "$binary" "$RUNNER_TEMP/verify-macho"
+              codesign --verify --all-architectures "$RUNNER_TEMP/verify-macho"
+            done
+          done
+      - name: Publish
+        run: |
+          rm -rf /tmp/r; mkdir /tmp/r; cp packages/*.deb /tmp/r/; cd /tmp/r
+          git init -qb debs; git add -A; git -c user.name=ci -c user.email=ci@localhost commit -qm "Packages of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" debs

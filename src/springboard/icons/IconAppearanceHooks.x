@@ -23,6 +23,24 @@ static _Thread_local P18AppearanceNotification *P18ActiveAppearanceNotification;
 static char P18MatchingIconKey;
 static char P18DisplayedIconKey;
 static BOOL P18CanTrackDisplayedIcons;
+// iOS 26 and later: the cache holds one image per native appearance.
+static BOOL P18UsesNativeAppearances;
+static const NSUInteger P18UnmaskedImageOption = 1;
+
+// Palette18 styles the plain light artwork itself. Clock, Calendar and folders
+// are drawn by SpringBoard, so they ask for the matching native appearance.
+static SBHIconImageAppearance *P18NativeAppearance(SBHIconImageCache *cache, SBIcon *icon,
+                                                   SBHIconImageAppearance *fallback) {
+    P18AppearanceState *state = P18ContextForCache(cache).state;
+    if (!state)
+        return fallback;
+    Class appearance = NSClassFromString(@"SBHIconImageAppearance");
+    if (state.style == P18IconImageStyleLight || P18CanRenderIcon(icon))
+        return [appearance lightAppearance];
+    if (state.style == P18IconImageStyleTinted && state.tint && !icon.isFolderIcon)
+        return [appearance tintedDarkAppearanceWithTintColor:state.tint];
+    return [appearance darkAppearance];
+}
 
 @interface P18DisplayedIcon : NSObject
 @property (nonatomic, weak) SBIcon *icon;
@@ -193,7 +211,13 @@ void P18NotifyIconAppearanceChanged(SBHIconImageCache *cache, SBIcon *icon) {
     P18AppearanceNotification notification = {cache, icon, remaining};
     P18ActiveAppearanceNotification = &notification;
     @try {
-        [cache notifyObserversOfUpdateForIcon:icon];
+        if (P18UsesNativeAppearances) {
+            [cache notifyObserversOfUpdateForIcon:icon
+                                  imageAppearance:P18NativeAppearance(cache, icon, nil)
+                                          context:(SBHIconImageCacheRequestResultContext){0}];
+        } else {
+            [cache notifyObserversOfUpdateForIcon:icon];
+        }
         // A closed folder's composite can be cached before its observer is
         // attached. Update those known folder caches as part of this publish.
         for (SBFolderIconImageCache *folderCache in remaining.allObjects)
@@ -213,6 +237,77 @@ void P18NotifyIconAppearanceChanged(SBHIconImageCache *cache, SBIcon *icon) {
     @try { image = %orig; } @finally { P18NativeImageReads = read.previous; }
     return outer ? P18AppearanceImageForCache(self, icon, image, NO) : image;
 }
+%end
+%end
+
+%group IconAppearanceNotify
+%hook SBHIconImageCache
+- (void)notifyObserversOfUpdateForIcon:(SBIcon *)icon {
+    P18AppearanceNotification *active = P18ActiveAppearanceNotification;
+    if (!active || active->cache != self || active->icon != icon)
+        P18NativeIconSourceDidChange(self, icon);
+    %orig;
+}
+%end
+%end
+
+%group NativeAppearances
+%hook SBHIconImageCache
+- (UIImage *)realImageForIcon:(SBIcon *)icon imageAppearance:(SBHIconImageAppearance *)appearance options:(NSUInteger)options {
+    P18NativeImageRead read;
+    BOOL outer = P18BeginNativeImageRead(&read, self, icon);
+    UIImage *image;
+    @try { image = %orig(icon, P18NativeAppearance(self, icon, appearance), options); }
+    @finally { P18NativeImageReads = read.previous; }
+    return outer ? P18AppearanceImageForCache(self, icon, image, (options & P18UnmaskedImageOption) != 0) : image;
+}
+- (UIImage *)cachedImageForIcon:(SBIcon *)icon imageAppearance:(SBHIconImageAppearance *)appearance options:(NSUInteger)options {
+    P18NativeImageRead read;
+    BOOL outer = P18BeginNativeImageRead(&read, self, icon);
+    UIImage *image;
+    @try { image = %orig(icon, P18NativeAppearance(self, icon, appearance), options); }
+    @finally { P18NativeImageReads = read.previous; }
+    return outer ? P18AppearanceImageForCache(self, icon, image, (options & P18UnmaskedImageOption) != 0) : image;
+}
+- (id)cacheImageForIcon:(SBIcon *)icon imageAppearance:(SBHIconImageAppearance *)appearance priority:(NSInteger)priority reason:(id)reason options:(NSUInteger)options completionHandler:(id)completion {
+    return %orig(icon, P18NativeAppearance(self, icon, appearance), priority, reason, options, completion);
+}
+- (void)notifyObserversOfUpdateForIcon:(SBIcon *)icon imageAppearance:(SBHIconImageAppearance *)appearance context:(SBHIconImageCacheRequestResultContext)context {
+    P18AppearanceNotification *active = P18ActiveAppearanceNotification;
+    if (!active || active->cache != self || active->icon != icon)
+        P18NativeIconSourceDidChange(self, icon);
+    %orig;
+}
+%end
+
+%hook SBIconImageView
+// iOS 18 icons are flat images without glass.
++ (BOOL)allowsImageLayer { return NO; }
+- (BOOL)shouldDisplayImageLayer { return NO; }
+- (BOOL)shouldHaveGlass { return NO; }
+- (SBHIconImageAppearance *)overrideIconImageAppearance {
+    return P18NativeAppearance(self.iconImageCache, self.icon, nil) ?: %orig;
+}
+- (void)iconImageCache:(SBHIconImageCache *)cache didUpdateImageForIcon:(SBIcon *)icon imageAppearance:(SBHIconImageAppearance *)appearance {
+    %orig;
+    // The native identity has not changed when only our rendering did.
+    P18AppearanceNotification *active = P18ActiveAppearanceNotification;
+    if (active && active->icon == icon && self.icon == icon && P18CanRenderIcon(icon)) {
+        UIImage *image = self.contentsImage;
+        if (image)
+            [self updateImageContentsWithImage:image imageAppearance:self.effectiveIconImageAppearance animated:NO];
+    }
+}
+%end
+
+%hook SBFolderIconImageView
++ (BOOL)allowsLayersForMiniIcons { return NO; }
+%end
+%end
+
+%group GlassIconImage
+%hook SBIconImageView
+- (BOOL)usesGlassIconImage { return NO; }
 %end
 %end
 
@@ -257,12 +352,6 @@ void P18NotifyIconAppearanceChanged(SBHIconImageCache *cache, SBIcon *icon) {
     UIImage *image;
     @try { image = %orig; } @finally { P18NativeImageReads = read.previous; }
     return outer ? P18AppearanceImageForCache(self, icon, image, YES) : image;
-}
-- (void)notifyObserversOfUpdateForIcon:(SBIcon *)icon {
-    P18AppearanceNotification *active = P18ActiveAppearanceNotification;
-    if (!active || active->cache != self || active->icon != icon)
-        P18NativeIconSourceDidChange(self, icon);
-    %orig;
 }
 - (void)purgeCachedImagesForIcons:(NSArray *)icons {
     for (SBIcon *icon in icons) P18NativeIconSourceDidChange(self, icon);
@@ -453,18 +542,65 @@ static BOOL P18IconAppearanceMethodMatches(Class cls, SEL selector, const char *
     return method && strcmp(method_getTypeEncoding(method), encoding) == 0;
 }
 
+// Every method the NativeAppearances hooks replace or call has to be present.
+static BOOL P18SupportsNativeAppearances(Class cache) {
+    if (@available(iOS 26.0, *)) {
+        Class view = NSClassFromString(@"SBIconImageView");
+        Class folder = NSClassFromString(@"SBFolderIconImageView");
+        Class appearance = NSClassFromString(@"SBHIconImageAppearance");
+        if (!cache || !view || !folder || !appearance)
+            return NO;
+        NSDictionary<NSString *, NSArray *> *required = @{
+            @"realImageForIcon:imageAppearance:options:": @[cache],
+            @"cachedImageForIcon:imageAppearance:options:": @[cache],
+            @"cacheImageForIcon:imageAppearance:priority:reason:options:completionHandler:": @[cache],
+            @"notifyObserversOfUpdateForIcon:imageAppearance:context:": @[cache],
+            @"shouldDisplayImageLayer": @[view],
+            @"shouldHaveGlass": @[view],
+            @"overrideIconImageAppearance": @[view],
+            @"effectiveIconImageAppearance": @[view],
+            @"iconImageCache:didUpdateImageForIcon:imageAppearance:": @[view],
+            @"updateImageContentsWithImage:imageAppearance:animated:": @[view],
+            @"allowsImageLayer": @[object_getClass(view)],
+            @"allowsLayersForMiniIcons": @[object_getClass(folder)],
+            @"lightAppearance": @[object_getClass(appearance)],
+            @"darkAppearance": @[object_getClass(appearance)],
+            @"tintedDarkAppearanceWithTintColor:": @[object_getClass(appearance)],
+        };
+        for (NSString *name in required) {
+            if (!class_getInstanceMethod(required[name].firstObject, NSSelectorFromString(name))) {
+                NSLog(@"Palette18: native icon appearances unavailable (%@)", name);
+                return NO;
+            }
+        }
+        return P18IconAppearanceMethodMatches(cache, @selector(realImageForIcon:imageAppearance:options:), "@40@0:8@16@24Q32") &&
+            P18IconAppearanceMethodMatches(cache, @selector(cachedImageForIcon:imageAppearance:options:), "@40@0:8@16@24Q32");
+    }
+    return NO;
+}
+
 void P18InstallIconAppearanceHooks(void) {
     Class cache = NSClassFromString(@"SBHIconImageCache");
     for (NSString *name in @[@"imageForIcon:", @"cachedImageForIcon:",
         @"unmaskedImageForIcon:", @"cachedUnmaskedImageForIcon:",
-        @"cacheImageForIcon:options:completionHandler:", @"notifyObserversOfUpdateForIcon:",
+        @"cacheImageForIcon:options:completionHandler:",
         @"purgeCachedImagesForIcons:", @"purgeAllCachedImages"]) {
         if (!class_getInstanceMethod(cache, NSSelectorFromString(name))) {
             NSLog(@"Palette18: native icon appearance cache unavailable (%@)", name);
             return;
         }
     }
-    if (P18IconAppearanceMethodMatches(cache, @selector(realImageForIcon:options:), "@32@0:8@16Q24") &&
+    P18UsesNativeAppearances = P18SupportsNativeAppearances(cache);
+    if (!P18UsesNativeAppearances && !class_getInstanceMethod(cache, @selector(notifyObserversOfUpdateForIcon:))) {
+        NSLog(@"Palette18: native icon appearance cache unavailable (observers)");
+        return;
+    }
+    if (P18UsesNativeAppearances) {
+        %init(NativeAppearances);
+        if (class_getInstanceMethod(NSClassFromString(@"SBIconImageView"), NSSelectorFromString(@"usesGlassIconImage"))) {
+            %init(GlassIconImage);
+        }
+    } else if (P18IconAppearanceMethodMatches(cache, @selector(realImageForIcon:options:), "@32@0:8@16Q24") &&
         P18IconAppearanceMethodMatches(cache, @selector(unmaskedImageForIcon:options:), "@32@0:8@16Q24")) {
         %init(IconAppearanceOptionsRead);
     } else if (P18IconAppearanceMethodMatches(cache, @selector(realImageForIcon:), "@24@0:8@16")) {
@@ -474,7 +610,10 @@ void P18InstallIconAppearanceHooks(void) {
         return;
     }
     %init(IconAppearance);
-    P18InstallAppSwitcherIconHooks();
+    if (!P18UsesNativeAppearances) {
+        %init(IconAppearanceNotify);
+        P18InstallAppSwitcherIconHooks();
+    }
     Class icon = NSClassFromString(@"SBIconView");
     Class imageView = NSClassFromString(@"SBIconImageView");
     P18CanTrackDisplayedIcons = P18IconAppearanceMethodMatches(icon, @selector(imageLoadingBehavior), "Q16@0:8") &&

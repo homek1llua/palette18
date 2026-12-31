@@ -46,6 +46,39 @@
 - (SBFolderIcon *)_folderIcon;
 @end
 
+@interface SBHIconImageAppearance : NSObject
++ (instancetype)lightAppearance;
++ (instancetype)darkAppearance;
++ (instancetype)tintedDarkAppearanceWithTintColor:(UIColor *)color;
+@end
+
+typedef struct {
+    unsigned long long x1;
+    double x2;
+    double x3;
+    long long x4;
+} SBHIconImageCacheRequestResultContext;
+
+// iOS 18 and later key every cached image by its appearance.
+@interface SBHIconImageCache (P18Appearances)
+- (UIImage *)realImageForIcon:(SBIcon *)icon
+              imageAppearance:(SBHIconImageAppearance *)appearance
+                      options:(NSUInteger)options;
+- (UIImage *)cachedImageForIcon:(SBIcon *)icon
+                imageAppearance:(SBHIconImageAppearance *)appearance
+                        options:(NSUInteger)options;
+- (void)notifyObserversOfUpdateForIcon:(SBIcon *)icon
+                       imageAppearance:(SBHIconImageAppearance *)appearance
+                               context:(SBHIconImageCacheRequestResultContext)context;
+@end
+
+@interface SBIconImageView (P18Appearances)
+@property (nonatomic, readonly) SBHIconImageAppearance *effectiveIconImageAppearance;
+- (void)updateImageContentsWithImage:(UIImage *)image
+                     imageAppearance:(SBHIconImageAppearance *)appearance
+                            animated:(BOOL)animated;
+@end
+
 @interface SBHIconImageCache (P18Rendering)
 @property (nonatomic, readonly) UIImage *genericImage;
 - (UIImage *)imageForIcon:(SBIcon *)icon;

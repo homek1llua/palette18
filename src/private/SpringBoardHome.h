@@ -113,6 +113,10 @@ typedef struct {
 @property (nonatomic, strong) SBTitledHomeScreenButton *doneButton;
 @property (nonatomic) BOOL showsAddWidgetButton;
 - (void)widgetButtonTriggered:(id)sender;
+// iOS 27 name of widgetButtonTriggered:.
+- (void)addWidgetActionTriggered:(id)sender;
+// iOS 18 and later build the Edit button's menu here.
+- (UIMenu *)editMenu;
 - (void)enterPageManagementUIWithCompletionHandler:(dispatch_block_t)completion;
 - (void)setShowsAddWidgetButton:(BOOL)shows animated:(BOOL)animated;
 - (void)_updateEditingStateAnimated:(BOOL)animated;

@@ -19,7 +19,13 @@
             P18InstallWidgetSizeHooks();
             P18InstallIconAppearanceHooks();
             P18InstallLiveIconAppearanceHooks();
-            P18InstallNotificationIconHooks();
+            if (@available(iOS 26.0, *)) {
+                // shortcut: icons outside the Home Screen keep Apple's style, port when the Home Screen is proven on 27
+            } else {
+                P18InstallNotificationIconHooks();
+            }
+        } else if (@available(iOS 26.0, *)) {
+            return;
         } else if ([NSProcessInfo.processInfo.processName isEqualToString:@"sharingd"]) {
             P18InstallShareExtensionIconHook();
         } else {
