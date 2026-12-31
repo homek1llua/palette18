@@ -14,14 +14,15 @@
             P18InstallLifecycleHooks();
             P18InstallEditMenuHooks();
             P18InstallWallpaperHooks();
-            P18InstallIconSizeHooks();
-            P18InstallIconSpacingHooks();
-            P18InstallWidgetSizeHooks();
             P18InstallIconAppearanceHooks();
-            P18InstallLiveIconAppearanceHooks();
             if (@available(iOS 26.0, *)) {
+                // SpringBoard sizes icons and widgets and styles Clock and Calendar itself here.
                 // shortcut: icons outside the Home Screen keep Apple's style, port when the Home Screen is proven on 27
             } else {
+                P18InstallIconSizeHooks();
+                P18InstallIconSpacingHooks();
+                P18InstallWidgetSizeHooks();
+                P18InstallLiveIconAppearanceHooks();
                 P18InstallNotificationIconHooks();
             }
         } else if (@available(iOS 26.0, *)) {

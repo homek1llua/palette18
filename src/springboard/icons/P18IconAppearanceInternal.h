@@ -30,6 +30,9 @@
 
 // Shared only by the SpringBoard appearance, source cache, and preview modules.
 #pragma GCC visibility push(hidden)
+// iOS 26 and later: icon views and caches carry a native appearance.
+extern BOOL P18UsesNativeAppearances;
+void P18RefreshDisplayedIcon(P18AppearanceContext *context, SBIcon *icon);
 P18AppearanceContext *P18ContextForManager(SBHIconManager *manager);
 P18AppearanceContext *P18ContextForView(SBIconView *view);
 NSArray<SBIconView *> *P18VisibleIconViews(P18AppearanceContext *context);

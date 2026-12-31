@@ -19,7 +19,7 @@ jobs:
         run: |
           sw_vers; ls -d /Applications/Xcode*; sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"; xcrun simctl list runtimes; df -h / | tail -1
           set -o pipefail
-          for v in 27.2.1 27.2 27.1 27.0.1 27.0 24B115 24A435; do for arch in arm64 universal; do
+          for v in 27.2.1 27.2; do for arch in arm64 universal; do
             sudo xcodebuild -downloadPlatform iOS -buildVersion $v -architectureVariant $arch 2>&1 | tail -1 && break 2
           done; done || true
           xcrun simctl list runtimes; xcrun simctl list devicetypes | grep -E 'iPhone (14|17)'

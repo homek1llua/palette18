@@ -282,13 +282,26 @@ static void P18UpdateListViews(UIView *host, SBHDefaultIconListLayoutProvider *p
     }
 }
 
+static BOOL P18HasNativeIconSize(SBHIconManager *manager) {
+    if (@available(iOS 26.0, *))
+        return [manager respondsToSelector:@selector(_shouldUseHomeScreenLargeIconSize)] &&
+               [manager respondsToSelector:@selector(_updateShouldUseHomeScreenLargeIconSize:)];
+    return NO;
+}
+
 BOOL P18IconSizeNeedsUpdate(SBHIconManager *manager, BOOL largeIcons) {
+    if (P18HasNativeIconSize(manager))
+        return manager._shouldUseHomeScreenLargeIconSize != largeIcons;
     return manager && !P18IsUpdatingIconSize(manager) &&
            ((manager.listLayoutProviderLayoutOptions & P18HiddenLabelOption) != 0) != largeIcons;
 }
 
 void P18ApplyIconSize(SBHIconManager *manager, BOOL largeIcons, BOOL animated) {
     if (!P18IconSizeNeedsUpdate(manager, largeIcons)) {
+        return;
+    }
+    if (P18HasNativeIconSize(manager)) {
+        [manager _updateShouldUseHomeScreenLargeIconSize:largeIcons];
         return;
     }
     SBHDefaultIconListLayoutProvider *previous = manager.listLayoutProvider;

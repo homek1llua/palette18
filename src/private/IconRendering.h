@@ -72,6 +72,16 @@ typedef struct {
                                context:(SBHIconImageCacheRequestResultContext)context;
 @end
 
+@interface SBHIconImageStyleConfiguration : NSObject
++ (instancetype)colorLightStyleConfiguration;
++ (instancetype)colorDarkStyleConfiguration;
++ (instancetype)styleConfigurationWithIconImageAppearance:(SBHIconImageAppearance *)appearance;
+@end
+
+@interface SBIconView (P18Appearances)
+@property (nonatomic, copy) SBHIconImageStyleConfiguration *overrideIconImageStyleConfiguration;
+@end
+
 @interface SBIconImageView (P18Appearances)
 @property (nonatomic, readonly) SBHIconImageAppearance *effectiveIconImageAppearance;
 - (void)updateImageContentsWithImage:(UIImage *)image

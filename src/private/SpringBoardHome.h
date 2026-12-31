@@ -66,6 +66,9 @@ typedef struct {
 @property (nonatomic) unsigned long long listLayoutProviderLayoutOptions;
 @property (nonatomic, readonly) SBFolderIconImageCache *folderIconImageCache;
 @property (nonatomic, readonly) UIViewController *rootViewController;
+// iOS 18 and later resize the Home Screen themselves.
+- (BOOL)_shouldUseHomeScreenLargeIconSize;
+- (void)_updateShouldUseHomeScreenLargeIconSize:(BOOL)large;
 @property (nonatomic, readonly) UIViewController *floatingDockViewController;
 - (void)_finishResetRootIconListsReusingPreviousControllers:(BOOL)reuse;
 - (void)_prepareToResetRootIconLists;

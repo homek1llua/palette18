@@ -5,6 +5,7 @@
 #import "../../customization/P18CustomizationController.h"
 #import "../../customization/P18HomeScreenConfiguration.h"
 #import "../../customization/P18PublishedAppearance.h"
+#import "../../customization/P18TweakPreferences.h"
 #import "../../private/IconRendering.h"
 
 #import <objc/runtime.h>
@@ -163,6 +164,57 @@ BOOL P18GetIconAppearanceForImageView(SBIconImageView *view, P18IconImageStyle *
     return YES;
 }
 
+static SBHIconImageStyleConfiguration *P18NativeStyle(SBIconView *view, P18AppearanceState *state) {
+    Class style = NSClassFromString(@"SBHIconImageStyleConfiguration");
+    if (state.style == P18IconImageStyleLight)
+        return [style colorLightStyleConfiguration];
+    SBIcon *icon = view.icon;
+    BOOL widget = !icon.isApplicationIcon && !icon.isBookmarkIcon && !icon.isFolderIcon;
+    if (state.style == P18IconImageStyleTinted && state.tint && !icon.isFolderIcon &&
+        (!widget || P18WidgetTintIsEnabled())) {
+        id appearance = [NSClassFromString(@"SBHIconImageAppearance")
+            tintedDarkAppearanceWithTintColor:state.tint];
+        return [style styleConfigurationWithIconImageAppearance:appearance];
+    }
+    return [style colorDarkStyleConfiguration];
+}
+
+// Shows our newest rendering. The native identity is unchanged, so SpringBoard
+// would keep the previous image. One pass handles every icon changed this turn.
+void P18RefreshDisplayedIcon(P18AppearanceContext *context, SBIcon *icon) {
+    static NSMapTable<P18AppearanceContext *, NSHashTable<SBIcon *> *> *changed;
+    if (!NSThread.isMainThread || !context || !P18CanRenderIcon(icon))
+        return;
+    if (!changed) {
+        changed = [NSMapTable strongToStrongObjectsMapTable];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSMapTable *pending = changed;
+            changed = nil;
+            for (P18AppearanceContext *each in pending) {
+                NSHashTable *icons = [pending objectForKey:each];
+                for (SBIconView *view in P18VisibleIconViews(each)) {
+                    SBIconImageView *imageView = (SBIconImageView *)[view _iconImageView];
+                    if (![icons containsObject:view.icon] ||
+                        ![imageView isKindOfClass:NSClassFromString(@"SBIconImageView")])
+                        continue;
+                    UIImage *image = [view.iconImageCache cachedImageForIcon:view.icon];
+                    if (image && image != imageView.displayedImage)
+                        [imageView
+                            updateImageContentsWithImage:image
+                                         imageAppearance:imageView.effectiveIconImageAppearance
+                                                animated:each.state.animated];
+                }
+            }
+        });
+    }
+    NSHashTable *icons = [changed objectForKey:context];
+    if (!icons) {
+        icons = [NSHashTable weakObjectsHashTable];
+        [changed setObject:icons forKey:context];
+    }
+    [icons addObject:icon];
+}
+
 static void P18UpdateIconViewAppearanceAnimated(SBIconView *view, BOOL animated) {
     if (!NSThread.isMainThread)
         return;
@@ -186,6 +238,13 @@ static void P18UpdateIconViewAppearanceAnimated(SBIconView *view, BOOL animated)
     if (view.overrideUserInterfaceStyle != appearance)
         view.overrideUserInterfaceStyle = appearance;
     owned.appliedStyle = appearance;
+    if (P18UsesNativeAppearances) {
+        // SpringBoard draws widgets, folders, Clock and Calendar in this style itself.
+        SBHIconImageStyleConfiguration *style = P18NativeStyle(view, state);
+        if (![view.overrideIconImageStyleConfiguration isEqual:style])
+            view.overrideIconImageStyleConfiguration = style;
+        return;
+    }
     P18ApplyWidgetAppearance(view, state.configuration, state.traits, animated);
     UIView *image = [view _iconImageView];
     if ([image isKindOfClass:NSClassFromString(@"SBIconImageView")]) {
@@ -271,7 +330,10 @@ void P18ResetIconViewAppearance(SBIconView *view) {
     P18ViewAppearance *owned = objc_getAssociatedObject(view, &P18ViewAppearanceKey);
     if (!owned)
         return;
-    P18ResetWidgetAppearance(view);
+    if (P18UsesNativeAppearances)
+        view.overrideIconImageStyleConfiguration = nil;
+    else
+        P18ResetWidgetAppearance(view);
     if (view.overrideUserInterfaceStyle == owned.appliedStyle) {
         view.overrideUserInterfaceStyle = owned.originalStyle;
     }

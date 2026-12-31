@@ -94,3 +94,7 @@ _SBHLibraryCollectionOfModelThings
 _UIActivityHelper
 _UIActivityUserDefaultsActivityCell
 _UIColorSampler
+SBHRootFolderVisualConfiguration
+SBHFolderIconVisualConfiguration
+SBFolderIconImageSharedCache
+SBHRootFolderDockVisualConfiguration
