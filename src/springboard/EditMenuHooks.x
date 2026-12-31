@@ -138,7 +138,7 @@ static void P18ConfigureEditMenu(SBRootFolderView *view) {
 
 // The native Edit button already exists here. Only its menu differs from iOS 18.
 - (UIMenu *)editMenu {
-    SBRootFolderController *root = self.delegate;
+    SBRootFolderController *root = ((SBRootFolderView *)self).delegate;
     if (![root isKindOfClass:NSClassFromString(@"SBRootFolderController")] ||
         ![P18CustomizationController controllerForRootFolderController:root]) {
         return %orig;
