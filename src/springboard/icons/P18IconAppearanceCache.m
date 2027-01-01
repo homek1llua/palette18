@@ -689,6 +689,28 @@ UIImage *P18AppearanceImageForCache(SBHIconImageCache *cache, SBIcon *icon, UIIm
                                unmasked, NO);
 }
 
+// The finished rendering for the current style, or nil while it is prepared.
+UIImage *P18CurrentIconAppearance(SBHIconImageCache *cache, SBIcon *icon, BOOL unmasked) {
+    P18AppearanceCacheRegistration *registration = P18Registration(cache);
+    P18AppearanceState *state = registration.context.state;
+    if (!state)
+        return nil;
+    UIImage *source = P18OriginalIconImage(cache, icon, unmasked, YES);
+    if (!source) {
+        @synchronized(registration) {
+            source = [(unmasked ? registration.originals : registration.masks)
+                objectForKey:P18SourceKey(icon)];
+        }
+    }
+    if (!P18AppearanceImageForCache(cache, icon, source, unmasked)) {
+        P18RequestOriginal(cache, icon, registration, YES);
+        return nil;
+    }
+    P18PresentedIcon *entry =
+        [registration.presented objectForKey:P18PresentedIconKey(icon, state.style, unmasked)];
+    return entry.state == state ? entry.image : nil;
+}
+
 void P18NativeIconSourceDidChange(SBHIconImageCache *cache, SBIcon *icon) {
     P18AppearanceCacheRegistration *registration = P18Registration(cache);
     if (!registration || !icon)
@@ -810,7 +832,7 @@ P18VisibleAppearanceTargets(P18AppearanceContext *context) {
         if (P18ContextForView(view) != context || !P18IconViewIntersectsWindow(view))
             continue;
         SBIcon *icon = view.icon;
-        SBHIconImageCache *cache = view.iconImageCache;
+        SBHIconImageCache *cache = P18IconCacheForView(view, context);
         if (!icon || !cache ||
             (!P18CanRenderIcon(icon) &&
              ![icon.applicationBundleID isEqualToString:@"com.apple.mobilecal"]))
@@ -972,7 +994,8 @@ void P18PrepareIconAppearances(SBHIconManager *manager) {
         UIView *imageView = [view _iconImageView];
         if ([imageView isKindOfClass:NSClassFromString(@"SBIconImageView")])
             P18PrewarmLiveClockAppearance((SBIconImageView *)imageView, context.state.tint);
-        P18AppearanceCacheRegistration *registration = P18Registration(view.iconImageCache);
+        SBHIconImageCache *cache = P18IconCacheForView(view, context);
+        P18AppearanceCacheRegistration *registration = P18Registration(cache);
         if (registration && [icon.applicationBundleID isEqualToString:@"com.apple.mobilecal"]) {
             UIImage *source = P18OriginalIconImage(view.iconImageCache, icon, NO, YES);
             if (source) {
@@ -984,7 +1007,7 @@ void P18PrepareIconAppearances(SBHIconManager *manager) {
                                           [key stringByAppendingString:@"/tinted"], nil);
             }
         } else if (registration && P18CanRenderIcon(icon)) {
-            P18RequestOriginal(view.iconImageCache, icon, registration, NO);
+            P18RequestOriginal(cache, icon, registration, NO);
         }
         if ([icon isKindOfClass:NSClassFromString(@"SBFolderIcon")]) {
             SBHIconImageCache *sourceCaches[] = {view.iconImageCache,

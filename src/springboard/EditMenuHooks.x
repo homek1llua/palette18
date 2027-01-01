@@ -62,6 +62,22 @@ static NSMutableArray<UIMenuElement *> *P18EditMenuItems(SBRootFolderView *view)
     return items;
 }
 
+// iOS 27 draws symbols on these buttons. iOS 18 spells them out.
+static void P18ShowButtonTitles(SBRootFolderView *view) {
+    if (![view respondsToSelector:@selector(editMenuButton)])
+        return;
+    SBTitledHomeScreenButton *edit = view.editMenuButton, *done = view.doneButton;
+    if (![edit respondsToSelector:@selector(setContent:)] ||
+        ![edit respondsToSelector:@selector(setType:)])
+        return;
+    edit.type = P18HomeScreenTextButtonType;
+    [edit setContent:P18LocalizedString(@"Edit")];
+    done.type = P18HomeScreenTextButtonType;
+    [done setContent:[[NSBundle bundleWithIdentifier:@"com.apple.UIKit"]
+                         localizedStringForKey:@"Done" value:@"Done" table:nil]];
+    [view setNeedsLayout];
+}
+
 static void P18ConfigureEditMenu(SBRootFolderView *view) {
     SBTitledHomeScreenButton *button = view.widgetButton;
     NSString *identifier = @"moe.sayaome.palette18.edit";
@@ -144,6 +160,11 @@ static void P18ConfigureEditMenu(SBRootFolderView *view) {
         return %orig;
     }
     return [UIMenu menuWithTitle:@"" children:P18EditMenuItems(self)];
+}
+
+- (void)_updateEditingStateAnimated:(BOOL)animated {
+    %orig;
+    P18ShowButtonTitles(self);
 }
 
 %end

@@ -118,6 +118,7 @@ typedef struct {
 - (void)widgetButtonTriggered:(id)sender;
 // iOS 27 name of widgetButtonTriggered:.
 - (void)addWidgetActionTriggered:(id)sender;
+@property (nonatomic, readonly) SBTitledHomeScreenButton *editMenuButton;
 // iOS 18 and later build the Edit button's menu here.
 - (UIMenu *)editMenu;
 - (void)enterPageManagementUIWithCompletionHandler:(dispatch_block_t)completion;

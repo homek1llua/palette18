@@ -179,6 +179,25 @@ static SBHIconImageStyleConfiguration *P18NativeStyle(SBIconView *view, P18Appea
     return [style colorDarkStyleConfiguration];
 }
 
+SBHIconImageCache *P18IconCacheForView(SBIconView *view, P18AppearanceContext *context) {
+    // iOS 27 icon views load images without a cache. The manager still has one.
+    return view.iconImageCache ?: P18UsesNativeAppearances ? context.manager.iconImageCache : nil;
+}
+
+// Replaces the image SpringBoard is about to show once ours is ready.
+UIImage *P18StyledIconImage(SBIconImageView *imageView, UIImage *native, BOOL unmasked) {
+    SBIcon *icon = imageView.icon;
+    if (!NSThread.isMainThread || !native || !P18CanRenderIcon(icon))
+        return native;
+    SBIconView *view = imageView.iconView;
+    P18AppearanceContext *context = view ? P18ContextForView(view) : nil;
+    if (!context.state || context.state.style == P18IconImageStyleLight)
+        return native;
+    UIImage *image =
+        P18CurrentIconAppearance(P18IconCacheForView(view, context), icon, unmasked);
+    return image && CGSizeEqualToSize(image.size, native.size) ? image : native;
+}
+
 // Shows our newest rendering. The native identity is unchanged, so SpringBoard
 // would keep the previous image. One pass handles every icon changed this turn.
 void P18RefreshDisplayedIcon(P18AppearanceContext *context, SBIcon *icon) {
@@ -197,12 +216,14 @@ void P18RefreshDisplayedIcon(P18AppearanceContext *context, SBIcon *icon) {
                     if (![icons containsObject:view.icon] ||
                         ![imageView isKindOfClass:NSClassFromString(@"SBIconImageView")])
                         continue;
-                    UIImage *image = [view.iconImageCache cachedImageForIcon:view.icon];
-                    if (image && image != imageView.displayedImage)
+                    UIImage *shown = imageView.displayedImage;
+                    UIImage *image = P18StyledIconImage(imageView, shown, NO);
+                    if (image != shown)
                         [imageView
                             updateImageContentsWithImage:image
                                          imageAppearance:imageView.effectiveIconImageAppearance
-                                                animated:each.state.animated];
+                                                animated:each.state.animated
+                               shouldClearDisplayedLayer:YES];
                 }
             }
         });
@@ -357,7 +378,7 @@ void P18UpdateVisibleAppearance(P18AppearanceContext *context, BOOL animated,
         P18UpdateIconViewAppearanceAnimated(view, animated);
         SBIcon *icon = [view respondsToSelector:@selector(icon)] ? [(id)view icon] : nil;
         if (icon && ![icon isKindOfClass:NSClassFromString(@"SBFolderIcon")])
-            P18NotifyIconAppearanceChanged(view.iconImageCache, icon);
+            P18NotifyIconAppearanceChanged(P18IconCacheForView(view, context), icon);
     }
     UIUserInterfaceStyle style = context.state.style == P18IconImageStyleLight
                                      ? UIUserInterfaceStyleLight

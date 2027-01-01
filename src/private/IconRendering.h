@@ -48,7 +48,6 @@
 
 @interface SBHIconImageAppearance : NSObject
 + (instancetype)lightAppearance;
-+ (instancetype)darkAppearance;
 + (instancetype)tintedDarkAppearanceWithTintColor:(UIColor *)color;
 @end
 
@@ -61,9 +60,13 @@ typedef struct {
 
 // iOS 18 and later key every cached image by its appearance.
 @interface SBHIconImageCache (P18Appearances)
-- (UIImage *)realImageForIcon:(SBIcon *)icon
-              imageAppearance:(SBHIconImageAppearance *)appearance
-                      options:(NSUInteger)options;
+- (UIImage *)imageForIcon:(SBIcon *)icon
+          imageAppearance:(SBHIconImageAppearance *)appearance
+                  options:(NSUInteger)options;
+- (id)cacheImageForIcon:(SBIcon *)icon
+        imageAppearance:(SBHIconImageAppearance *)appearance
+                options:(NSUInteger)options
+      completionHandler:(dispatch_block_t)completion;
 - (UIImage *)cachedImageForIcon:(SBIcon *)icon
                 imageAppearance:(SBHIconImageAppearance *)appearance
                         options:(NSUInteger)options;
@@ -86,7 +89,8 @@ typedef struct {
 @property (nonatomic, readonly) SBHIconImageAppearance *effectiveIconImageAppearance;
 - (void)updateImageContentsWithImage:(UIImage *)image
                      imageAppearance:(SBHIconImageAppearance *)appearance
-                            animated:(BOOL)animated;
+                            animated:(BOOL)animated
+           shouldClearDisplayedLayer:(BOOL)clear;
 @end
 
 @interface SBHIconImageCache (P18Rendering)

@@ -8,6 +8,7 @@
 #import <execinfo.h>
 #import <fcntl.h>
 #import <notify.h>
+#import <objc/message.h>
 #import <signal.h>
 #import <unistd.h>
 
@@ -36,6 +37,13 @@ static void menu(UIView *view) {
     for (UIView *child in view.subviews) menu(child);
 }
 
+static UIButton *editButton(UIView *view) {
+    if ([view isKindOfClass:NSClassFromString(@"SBRootFolderView")])
+        return [view respondsToSelector:@selector(editMenuButton)] ? [(SBRootFolderView *)view editMenuButton] : [(SBRootFolderView *)view widgetButton];
+    for (UIView *child in view.subviews) { UIButton *found = editButton(child); if (found) return found; }
+    return nil;
+}
+
 static NSString *corner(UIImage *image) {
     if (!image.CGImage) return @"-";
     uint8_t p[4] = {0};
@@ -58,7 +66,7 @@ static void images(UIView *view) {
     if ([view isKindOfClass:NSClassFromString(@"SBIconImageView")]) {
         SBIconImageView *image = (id)view;
         SBIcon *icon = image.icon;
-        SBHIconImageCache *cache = image.iconImageCache;
+        SBHIconImageCache *cache = image.iconImageCache ?: [[NSClassFromString(@"SBIconController") sharedInstanceIfExists] iconManager].iconImageCache;
         NSMutableString *options = [NSMutableString string];
         for (NSUInteger bit = 0; bit <= 8; bit = bit ? bit * 2 : 1)
             [options appendFormat:@" o%lu=%@", (unsigned long)bit, corner([cache cachedImageForIcon:icon imageAppearance:[NSClassFromString(@"SBHIconImageAppearance") lightAppearance] options:bit])];
@@ -73,6 +81,16 @@ __attribute__((constructor)) static void start(void) {
     NSLog(@"P18DRIVE loaded in SpringBoard, metal=%@", MTLCreateSystemDefaultDevice().name);
     for (int i = 0; i < 6; i++) signal((int[]){SIGABRT, SIGSEGV, SIGBUS, SIGTRAP, SIGILL, SIGFPE}[i], crashed);
     on("p18.edit", ^(SBHIconManager *m, P18CustomizationController *c) { m.editing = YES; });
+    on("p18.menu", ^(SBHIconManager *m, P18CustomizationController *c) { [editButton(m.rootViewController.view) performPrimaryAction]; });
+    on("p18.close", ^(SBHIconManager *m, P18CustomizationController *c) {
+        [editButton(m.rootViewController.view).contextMenuInteraction dismissMenu];
+        [m.rootViewController dismissViewControllerAnimated:NO completion:nil];
+    });
+    on("p18.page", ^(SBHIconManager *m, P18CustomizationController *c) {
+        id root = [c valueForKey:@"rootController"];
+        SEL page = NSSelectorFromString(@"setCurrentPageIndex:animated:");
+        if ([root respondsToSelector:page]) ((void (*)(id, SEL, NSInteger, BOOL))objc_msgSend)(root, page, 2, NO);
+    });
     on("p18.panel", ^(SBHIconManager *m, P18CustomizationController *c) {
         menu(m.rootViewController.view);
         NSLog(@"P18DRIVE layout options=%llx large=%d", m.listLayoutProviderLayoutOptions, [m _shouldUseHomeScreenLargeIconSize]);

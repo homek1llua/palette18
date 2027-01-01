@@ -32,6 +32,9 @@
 #pragma GCC visibility push(hidden)
 // iOS 26 and later: icon views and caches carry a native appearance.
 extern BOOL P18UsesNativeAppearances;
+SBHIconImageCache *P18IconCacheForView(SBIconView *view, P18AppearanceContext *context);
+UIImage *P18StyledIconImage(SBIconImageView *imageView, UIImage *native, BOOL unmasked);
+UIImage *P18CurrentIconAppearance(SBHIconImageCache *cache, SBIcon *icon, BOOL unmasked);
 void P18RefreshDisplayedIcon(P18AppearanceContext *context, SBIcon *icon);
 P18AppearanceContext *P18ContextForManager(SBHIconManager *manager);
 P18AppearanceContext *P18ContextForView(SBIconView *view);
