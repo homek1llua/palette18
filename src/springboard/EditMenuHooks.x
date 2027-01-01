@@ -171,6 +171,24 @@ static void P18ConfigureEditMenu(SBRootFolderView *view) {
 
 %end
 
+%group EditButtonTitles
+
+%hook SBRootFolderView
+
+- (void)setShowsEditMenuButton:(BOOL)shows animated:(BOOL)animated {
+    %orig;
+    P18ShowButtonTitles(self);
+}
+
+- (void)setShowsDoneButton:(BOOL)shows animated:(BOOL)animated {
+    %orig;
+    P18ShowButtonTitles(self);
+}
+
+%end
+
+%end
+
 void P18InstallEditMenuHooks(void) {
     Class manager = NSClassFromString(@"SBHIconManager");
     Class view = NSClassFromString(@"SBRootFolderView");
@@ -181,6 +199,10 @@ void P18InstallEditMenuHooks(void) {
         (class_getInstanceMethod(view, @selector(addWidgetActionTriggered:)) ||
          class_getInstanceMethod(view, @selector(widgetButtonTriggered:)))) {
         %init(NativeEditMenu, SBHIconManager = manager, SBRootFolderView = view);
+        if (class_getInstanceMethod(view, @selector(setShowsEditMenuButton:animated:)) &&
+            class_getInstanceMethod(view, @selector(setShowsDoneButton:animated:))) {
+            %init(EditButtonTitles, SBRootFolderView = view);
+        }
         return;
     }
     if (!manager || !view || !class_getInstanceMethod(manager, @selector(setRootFolderController:)) ||

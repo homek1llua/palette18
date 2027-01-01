@@ -181,7 +181,12 @@ static SBHIconImageStyleConfiguration *P18NativeStyle(SBIconView *view, P18Appea
 
 SBHIconImageCache *P18IconCacheForView(SBIconView *view, P18AppearanceContext *context) {
     // iOS 27 icon views load images without a cache. The manager still has one.
-    return view.iconImageCache ?: P18UsesNativeAppearances ? context.manager.iconImageCache : nil;
+    if (view.iconImageCache || !P18UsesNativeAppearances)
+        return view.iconImageCache;
+    SBHIconImageCache *cache = context.manager.iconImageCache;
+    // Small and Large each bring a new cache.
+    P18RegisterCache(cache, context);
+    return cache;
 }
 
 // Replaces the image SpringBoard is about to show once ours is ready.

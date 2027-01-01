@@ -81,6 +81,13 @@ __attribute__((constructor)) static void start(void) {
     NSLog(@"P18DRIVE loaded in SpringBoard, metal=%@", MTLCreateSystemDefaultDevice().name);
     for (int i = 0; i < 6; i++) signal((int[]){SIGABRT, SIGSEGV, SIGBUS, SIGTRAP, SIGILL, SIGFPE}[i], crashed);
     on("p18.edit", ^(SBHIconManager *m, P18CustomizationController *c) { m.editing = YES; });
+    for (int type = 0; type < 4; type++)
+        on([NSString stringWithFormat:@"p18.text%d", type].UTF8String, ^(SBHIconManager *m, P18CustomizationController *c) {
+            SBTitledHomeScreenButton *button = (id)editButton(m.rootViewController.view);
+            NSLog(@"P18DRIVE edit button type=%ld content=%@ %@", (long)button.type, [button valueForKey:@"content"], button);
+            button.type = type; [button setContent:@"Edit"]; [button.superview setNeedsLayout];
+            NSLog(@"P18DRIVE now type=%ld content=%@", (long)button.type, [button valueForKey:@"content"]);
+        });
     on("p18.menu", ^(SBHIconManager *m, P18CustomizationController *c) { [editButton(m.rootViewController.view) performPrimaryAction]; });
     on("p18.close", ^(SBHIconManager *m, P18CustomizationController *c) {
         [editButton(m.rootViewController.view).contextMenuInteraction dismissMenu];
@@ -89,7 +96,7 @@ __attribute__((constructor)) static void start(void) {
     on("p18.page", ^(SBHIconManager *m, P18CustomizationController *c) {
         id root = [c valueForKey:@"rootController"];
         SEL page = NSSelectorFromString(@"setCurrentPageIndex:animated:");
-        if ([root respondsToSelector:page]) ((void (*)(id, SEL, NSInteger, BOOL))objc_msgSend)(root, page, 2, NO);
+        if ([root respondsToSelector:page]) ((void (*)(id, SEL, NSInteger, BOOL))objc_msgSend)(root, page, [[root valueForKey:@"currentPageIndex"] integerValue] + 1, NO);
     });
     on("p18.panel", ^(SBHIconManager *m, P18CustomizationController *c) {
         menu(m.rootViewController.view);
