@@ -37,6 +37,8 @@ extern BOOL P18UsesNativeAppearances;
 SBHIconImageCache *P18IconCacheForView(SBIconView *view, P18AppearanceContext *context);
 UIImage *P18StyledIconImage(SBIconImageView *imageView, UIImage *native, BOOL unmasked);
 UIImage *P18CurrentIconAppearance(SBHIconImageCache *cache, SBIcon *icon, BOOL unmasked);
+@class SBHIconImageStyleConfiguration;
+SBHIconImageStyleConfiguration *P18NativeStyle(SBIconView *view, P18AppearanceState *state);
 void P18RefreshDisplayedIcon(P18AppearanceContext *context, SBIcon *icon);
 P18AppearanceContext *P18ContextForManager(SBHIconManager *manager);
 P18AppearanceContext *P18ContextForView(SBIconView *view);

@@ -66,11 +66,12 @@ static void images(UIView *view) {
     if ([view isKindOfClass:NSClassFromString(@"SBIconImageView")]) {
         SBIconImageView *image = (id)view;
         SBIcon *icon = image.icon;
+        if (![icon respondsToSelector:@selector(applicationBundleID)]) return;
         SBHIconImageCache *cache = image.iconImageCache ?: [[NSClassFromString(@"SBIconController") sharedInstanceIfExists] iconManager].iconImageCache;
         NSMutableString *options = [NSMutableString string];
         for (NSUInteger bit = 0; bit <= 8; bit = bit ? bit * 2 : 1)
             [options appendFormat:@" o%lu=%@", (unsigned long)bit, corner([cache cachedImageForIcon:icon imageAppearance:[NSClassFromString(@"SBHIconImageAppearance") lightAppearance] options:bit])];
-        NSLog(@"P18DRIVE cache=%@ info=%@", cache.class, NSStringFromCGSize(cache.iconImageInfo.size));
+        NSLog(@"P18DRIVE cache info=%@ view info=%@ override=%@", NSStringFromCGSize(cache.iconImageInfo.size), NSStringFromCGSize(image.iconView.iconImageInfo.size), image.iconView.overrideIconImageStyleConfiguration);
         NSLog(@"P18DRIVE icon %@ view=%@ displayed=%@ flat=%@ unmasked=%@%@ appearance=%@", icon.applicationBundleID, view.class,
               corner(image.displayedImage), corner([cache cachedImageForIcon:icon]), corner([cache cachedUnmaskedImageForIcon:icon]), options, image.effectiveIconImageAppearance);
     }
@@ -82,14 +83,6 @@ __attribute__((constructor)) static void start(void) {
     NSLog(@"P18DRIVE loaded in SpringBoard, metal=%@", MTLCreateSystemDefaultDevice().name);
     for (int i = 0; i < 6; i++) signal((int[]){SIGABRT, SIGSEGV, SIGBUS, SIGTRAP, SIGILL, SIGFPE}[i], crashed);
     on("p18.edit", ^(SBHIconManager *m, P18CustomizationController *c) { m.editing = YES; });
-    for (int type = 0; type < 4; type++)
-        on([NSString stringWithFormat:@"p18.text%d", type].UTF8String, ^(SBHIconManager *m, P18CustomizationController *c) {
-            m.editing = YES;
-            SBTitledHomeScreenButton *button = (id)editButton(m.rootViewController.view);
-            NSLog(@"P18DRIVE edit button type=%ld content=%@ %@", (long)button.type, [button valueForKey:@"content"], button);
-            button.type = type; [button setContent:@"Edit"]; [button.superview setNeedsLayout];
-            NSLog(@"P18DRIVE now type=%ld content=%@", (long)button.type, [button valueForKey:@"content"]);
-        });
     on("p18.menu", ^(SBHIconManager *m, P18CustomizationController *c) { [editButton(m.rootViewController.view) performPrimaryAction]; });
     on("p18.close", ^(SBHIconManager *m, P18CustomizationController *c) {
         [editButton(m.rootViewController.view).contextMenuInteraction dismissMenu];

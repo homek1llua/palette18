@@ -276,6 +276,11 @@ void P18NotifyIconAppearanceChanged(SBHIconImageCache *cache, SBIcon *icon) {
     %orig;
     P18UpdateIconViewAppearance(self);
 }
+// SpringBoard clears the style again while it fills a page.
+- (void)setOverrideIconImageStyleConfiguration:(SBHIconImageStyleConfiguration *)style {
+    P18AppearanceState *state = NSThread.isMainThread ? P18ContextForView(self).state : nil;
+    %orig(state ? P18NativeStyle(self, state) : style);
+}
 - (void)didMoveToSuperview {
     %orig;
     P18UpdateIconViewAppearance(self);

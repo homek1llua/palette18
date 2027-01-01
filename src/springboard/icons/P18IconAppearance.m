@@ -164,7 +164,7 @@ BOOL P18GetIconAppearanceForImageView(SBIconImageView *view, P18IconImageStyle *
     return YES;
 }
 
-static SBHIconImageStyleConfiguration *P18NativeStyle(SBIconView *view, P18AppearanceState *state) {
+SBHIconImageStyleConfiguration *P18NativeStyle(SBIconView *view, P18AppearanceState *state) {
     Class style = NSClassFromString(@"SBHIconImageStyleConfiguration");
     if (state.style == P18IconImageStyleLight)
         return [style colorLightStyleConfiguration];
@@ -212,7 +212,11 @@ UIImage *P18StyledIconImage(SBIconImageView *imageView, UIImage *native, BOOL un
         return native;
     UIImage *image =
         P18CurrentIconAppearance(P18IconCacheForView(view, context), icon, unmasked);
-    return image && CGSizeEqualToSize(image.size, native.size) ? image : native;
+    // iOS 27 can hand over artwork a point smaller than the icon it fills.
+    return image && (CGSizeEqualToSize(image.size, native.size) ||
+                     CGSizeEqualToSize(image.size, view.iconImageInfo.size))
+               ? image
+               : native;
 }
 
 // Shows our newest rendering. The native identity is unchanged, so SpringBoard

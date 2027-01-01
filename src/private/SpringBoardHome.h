@@ -98,6 +98,8 @@ typedef struct {
 @interface SBTitledHomeScreenButton : SBHomeScreenButton
 @property (nonatomic) NSInteger type;
 - (void)setContent:(NSString *)content;
+- (UIImage *)defaultContentImage;
+- (UIImage *)contentImageWithTitle:(NSString *)title;
 @end
 
 @interface SBFolderView : UIView
