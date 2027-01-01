@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 logos=$1 out=$2 obj=$(mktemp -d)
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
-common=(-target arm64-apple-ios15.0-simulator -isysroot "$sdk" -O1 -Wno-everything)
+common=(-target "$(uname -m)-apple-ios15.0-simulator" -isysroot "$sdk" -O1 -Wno-everything)
 # The simulator SDK hides the Mach service initializer that Theos SDKs expose.
 sed 's/API_UNAVAILABLE(ios, watchos, tvos)//' "$sdk/System/Library/Frameworks/Foundation.framework/Headers/NSXPCConnection.h" > "$obj/NSXPCConnection.h"
 cat > "$obj/overlay.yaml" <<YAML

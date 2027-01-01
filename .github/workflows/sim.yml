@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15]
+        os: [macos-26, macos-15, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir -p out; tools/sim/build.sh "$PWD/.ci/logos/bin/logos.pl" "$PWD/out/p18.dylib"
           sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
-          clang -target arm64-apple-ios15.0-simulator -isysroot "$sdk" -fobjc-arc -framework Foundation tools/sim/dump.m -o out/dump
+          clang -target $(uname -m)-apple-ios15.0-simulator -isysroot "$sdk" -fobjc-arc -framework Foundation tools/sim/dump.m -o out/dump
           # The two newest iOS versions on this Mac.
           for rt in $(xcrun simctl list runtimes -j | jq -r '[.runtimes[]|select(.isAvailable and (.name|startswith("iOS")))]|sort_by(.version|split(".")|map(tonumber))|.[-2:]|reverse|.[].identifier'); do
             tools/sim/run.sh "$rt" "out/${rt##*SimRuntime.}"
@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15]
+        os: [macos-26-intel, macos-26]
     steps:
       - uses: actions/checkout@v6
         with:
