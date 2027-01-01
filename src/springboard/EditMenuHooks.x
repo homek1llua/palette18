@@ -62,24 +62,6 @@ static NSMutableArray<UIMenuElement *> *P18EditMenuItems(SBRootFolderView *view)
     return items;
 }
 
-static char P18ButtonTitleKey;
-
-static void P18ShowButtonTitle(SBTitledHomeScreenButton *button, NSString *title) {
-    if (!button || objc_getAssociatedObject(button, &P18ButtonTitleKey))
-        return;
-    objc_setAssociatedObject(button, &P18ButtonTitleKey, title, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    // A changed value makes the button draw its content again.
-    [button setContent:@""];
-    [button setContent:title];
-}
-
-// iOS 27 draws symbols on these buttons. iOS 18 spells them out.
-static void P18ShowButtonTitles(SBRootFolderView *view) {
-    P18ShowButtonTitle(view.editMenuButton, P18LocalizedString(@"Edit"));
-    P18ShowButtonTitle(view.doneButton, [[NSBundle bundleWithIdentifier:@"com.apple.UIKit"]
-                                            localizedStringForKey:@"Done" value:@"Done" table:nil]);
-}
-
 static void P18ConfigureEditMenu(SBRootFolderView *view) {
     SBTitledHomeScreenButton *button = view.widgetButton;
     NSString *identifier = @"moe.sayaome.palette18.edit";
@@ -169,40 +151,6 @@ static void P18ConfigureEditMenu(SBRootFolderView *view) {
 
 %end
 
-%group EditButtonTitles
-
-%hook SBTitledHomeScreenButton
-
-- (UIImage *)defaultContentImage {
-    static BOOL drawing;
-    NSString *title = objc_getAssociatedObject(self, &P18ButtonTitleKey);
-    if (!title || drawing || !NSThread.isMainThread) {
-        return %orig;
-    }
-    drawing = YES;
-    UIImage *image = [self contentImageWithTitle:title];
-    drawing = NO;
-    return [image isKindOfClass:UIImage.class] ? image : %orig;
-}
-
-%end
-
-%hook SBRootFolderView
-
-- (void)setShowsEditMenuButton:(BOOL)shows animated:(BOOL)animated {
-    %orig;
-    P18ShowButtonTitles(self);
-}
-
-- (void)setShowsDoneButton:(BOOL)shows animated:(BOOL)animated {
-    %orig;
-    P18ShowButtonTitles(self);
-}
-
-%end
-
-%end
-
 void P18InstallEditMenuHooks(void) {
     Class manager = NSClassFromString(@"SBHIconManager");
     Class view = NSClassFromString(@"SBRootFolderView");
@@ -213,14 +161,6 @@ void P18InstallEditMenuHooks(void) {
         (class_getInstanceMethod(view, @selector(addWidgetActionTriggered:)) ||
          class_getInstanceMethod(view, @selector(widgetButtonTriggered:)))) {
         %init(NativeEditMenu, SBHIconManager = manager, SBRootFolderView = view);
-        Class button = NSClassFromString(@"SBTitledHomeScreenButton");
-        if (class_getInstanceMethod(view, @selector(editMenuButton)) &&
-            class_getInstanceMethod(button, @selector(defaultContentImage)) &&
-            class_getInstanceMethod(button, @selector(contentImageWithTitle:)) &&
-            class_getInstanceMethod(view, @selector(setShowsEditMenuButton:animated:)) &&
-            class_getInstanceMethod(view, @selector(setShowsDoneButton:animated:))) {
-            %init(EditButtonTitles, SBRootFolderView = view);
-        }
         return;
     }
     if (!manager || !view || !class_getInstanceMethod(manager, @selector(setRootFolderController:)) ||

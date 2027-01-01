@@ -212,11 +212,8 @@ UIImage *P18StyledIconImage(SBIconImageView *imageView, UIImage *native, BOOL un
         return native;
     UIImage *image =
         P18CurrentIconAppearance(P18IconCacheForView(view, context), icon, unmasked);
-    // iOS 27 can hand over artwork a point smaller than the icon it fills.
-    return image && (CGSizeEqualToSize(image.size, native.size) ||
-                     CGSizeEqualToSize(image.size, view.iconImageInfo.size))
-               ? image
-               : native;
+    // In Large, iOS 27 mixes 75 and 76 point artwork for the same icon.
+    return image && fabs(image.size.width - native.size.width) < 2 ? image : native;
 }
 
 // Shows our newest rendering. The native identity is unchanged, so SpringBoard
