@@ -184,7 +184,19 @@ SBHIconImageCache *P18IconCacheForView(SBIconView *view, P18AppearanceContext *c
     if (view.iconImageCache || !P18UsesNativeAppearances)
         return view.iconImageCache;
     SBHIconImageCache *cache = context.manager.iconImageCache;
-    // Small and Large each bring a new cache.
+    SBIconImageInfo info = view.iconImageInfo;
+    if (P18CanRenderIcon(view.icon) && info.size.width > 0 &&
+        !CGSizeEqualToSize(info.size, cache.iconImageInfo.size) &&
+        [cache respondsToSelector:@selector(initWithName:iconImageInfo:)]) {
+        NSValue *key = [NSValue valueWithCGSize:info.size];
+        if (!context.sizedCaches)
+            context.sizedCaches = [NSMutableDictionary dictionary];
+        if (!context.sizedCaches[key])
+            context.sizedCaches[key] = [[NSClassFromString(@"SBHIconImageCache") alloc]
+                 initWithName:@"Palette18"
+                iconImageInfo:info];
+        cache = context.sizedCaches[key];
+    }
     P18RegisterCache(cache, context);
     return cache;
 }

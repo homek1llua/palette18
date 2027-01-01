@@ -14,10 +14,10 @@ sim launchctl setenv P18_ROOT "$PWD/layout"
 sim launchctl setenv DYLD_INSERT_LIBRARIES "$PWD/out/p18.dylib"
 sim launchctl kickstart -k user/foreground/com.apple.SpringBoard || sim launchctl stop com.apple.SpringBoard
 sleep 40; shot 1-home
-n=2; for step in edit text0 text1 text2 text3 menu close panel light dark dump tint dump large close page; do
+n=2; for step in edit text0 text1 text2 text3 menu close panel light dark dump tint dump large dump close page dump; do
   sim notifyutil -p p18.$step; sleep 8; [[ $step == dump || $step == close ]] || shot $n-$step; n=$((n+1))
 done
-sim log show --last 5m --style compact --predicate 'process == "SpringBoard" AND (eventMessage CONTAINS "P18" OR eventMessage CONTAINS "Palette18" OR eventMessage CONTAINS "Terminating app" OR eventMessage CONTAINS "unrecognized selector")' > "$out/log.txt"
+sim log show --last 20m --style compact --predicate 'process == "SpringBoard" AND (eventMessage CONTAINS "P18" OR eventMessage CONTAINS "Palette18" OR eventMessage CONTAINS "Terminating app" OR eventMessage CONTAINS "unrecognized selector")' > "$out/log.txt"
 sleep 5; mv out/crash.txt "$out/" 2>/dev/null
 for f in $(ls -t ~/Library/Logs/DiagnosticReports/SpringBoard* 2>/dev/null | head -1); do head -c 60000 "$f" > "$out/crash-$(basename "$f").txt"; done
 tail -5 "$out/log.txt"; ls "$out"

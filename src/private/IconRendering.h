@@ -60,6 +60,7 @@ typedef struct {
 
 // iOS 18 and later key every cached image by its appearance.
 @interface SBHIconImageCache (P18Appearances)
+- (instancetype)initWithName:(NSString *)name iconImageInfo:(SBIconImageInfo)info;
 - (UIImage *)imageForIcon:(SBIcon *)icon
           imageAppearance:(SBHIconImageAppearance *)appearance
                   options:(NSUInteger)options;

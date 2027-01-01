@@ -19,6 +19,8 @@
 @property (nonatomic, weak) SBRootFolderController *root;
 @property (atomic, strong) P18AppearanceState *state;
 @property (nonatomic, strong) NSHashTable<SBHLibraryViewController *> *libraries;
+// iOS 27: one image cache per icon size the manager's own cache does not cover.
+@property (nonatomic, strong) NSMutableDictionary<NSValue *, SBHIconImageCache *> *sizedCaches;
 
 // The preview is scheduled, cancelled, and applied on the main queue.
 @property (nonatomic, strong) P18AppearanceState *preparingAppearance;

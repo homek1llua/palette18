@@ -270,6 +270,18 @@ void P18NotifyIconAppearanceChanged(SBHIconImageCache *cache, SBIcon *icon) {
 }
 %end
 
+// Views move between pages without leaving the window.
+%hook SBIconView
+- (void)setIcon:(SBIcon *)icon animated:(BOOL)animated {
+    %orig;
+    P18UpdateIconViewAppearance(self);
+}
+- (void)didMoveToSuperview {
+    %orig;
+    P18UpdateIconViewAppearance(self);
+}
+%end
+
 // shortcut: the miniatures in a closed folder keep Apple's dark and tinted artwork, hook SBFolderIconImageSharedCache to change them
 %hook SBFolderIconImageView
 + (BOOL)allowsLayersForMiniIcons { return NO; }
@@ -541,6 +553,7 @@ static BOOL P18SupportsNativeAppearances(Class cache) {
             @"shouldHaveGlass": @[view],
             @"effectiveIconImageAppearance": @[view],
             @"setOverrideIconImageStyleConfiguration:": @[iconView],
+            @"setIcon:animated:": @[iconView],
             @"overrideIconImageStyleConfiguration": @[iconView],
             @"colorLightStyleConfiguration": @[object_getClass(style)],
             @"colorDarkStyleConfiguration": @[object_getClass(style)],
